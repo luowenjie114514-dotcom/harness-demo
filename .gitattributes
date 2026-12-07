@@ -1,0 +1,20 @@
+# 二进制文件：不要做任何文本处理（换行转换会毁掉它们）
+*.exe binary
+*.dll binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+
+# 不进版本库的几个大目录，也不需要文本处理
+runtime/** -text
+node_modules/** -text
+stage/workspace/** -text
+
+# 换行策略：仓库现状保持不动（Windows 上都是 CRLF）。
+# 想统一成 LF 的话，单独做一次 `git add --renormalize .` 并单独提交，
+# 别和功能改动混在同一个 commit 里，否则 diff 会全是换行噪音。

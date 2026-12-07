@@ -21,12 +21,28 @@ def count():
     return sum(len(f) for _, _, f in os.walk(ROOT))
 
 
+def _inside(path, root):
+    """路径必须真的落在 root 里面。
+
+    以前是 assert + startswith：assert 在 python -O 下整条消失，
+    startswith 又会把 .../workspace2 当成 .../workspace 里面。
+    """
+    p = os.path.normcase(os.path.abspath(path))
+    r = os.path.normcase(os.path.abspath(root))
+    try:
+        return os.path.commonpath([p, r]) == r
+    except ValueError:          # 不同盘符
+        return False
+
+
 def main():
     if not os.path.isdir(ROOT):
         print("待整理区不存在，什么都不用做。")
         return 0
 
-    assert os.path.abspath(ROOT).startswith(HERE), "拒绝操作待整理区之外的路径"
+    if not _inside(ROOT, os.path.join(HERE, "stage")):
+        print(f"待整理区不在预期位置，拒绝操作：{ROOT}")
+        return 1
 
     n = count()
     if n == 0:

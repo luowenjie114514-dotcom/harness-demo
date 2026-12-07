@@ -27,7 +27,7 @@
 
 | 工作 | 说明 |
 |---|---|
-| `chat.py` 对话外壳 | 340 行 → 450 行，驱动 Pi 的 `--mode json` 事件流，翻译成人能看的输出 |
+| `chat.py` 对话外壳 | 340 行 → 450 行，驱动 Pi 的 `--mode json` 事件流，翻译成人能看的输出（v1.1 把两份重复的事件循环合成一份，另加环境体检与命令行参数，见 `OPTIMIZATION.md`） |
 | 调试模式 | 新增。启动时 Y/N 选择，把思考过程、工具调用、完整命令和返回内容全部摊开 |
 | shell 解析修复 | 原版 `shutil.which("bash")` 会选中 WSL 启动器，导致每条命令都失败。改成候选收集 + 剔除 WSL + 实跑验证 |
 | provider 配置生成 | 按 `key.txt` 动态生成 `.pi-agent/models.json`，解决换机器就报 `Unknown provider` 的问题 |
@@ -48,10 +48,12 @@
 | 类型 | 文件 |
 |---|---|
 | 核心实现 | `chat.py`（对话外壳与调试模式）、`make_mess.py`、`clear.py`、`folder_agent.py`（12 行 harness 内核） |
-| 启动脚本 | `1_make.cmd`、`2_clear.cmd`、`3_chat.cmd` |
+| 启动脚本 | `4_setkey.cmd`、`1_make.cmd`、`2_clear.cmd`、`3_chat.cmd` |
 | Agent 规矩 | `stage/AGENTS.md`（五条行为约束） |
-| 文档 | `README.md`、`HTML演示稿指导.md`、`素材指导.md`、`原理图规格.md` |
+| 自测 | `tests/selftest.py`（64 条断言，不联网、不花钱，`python tests/selftest.py`） |
+| 文档 | `README.md`、`HTML演示稿指导.md`、`素材指导.md`、`原理图规格.md`、`OPTIMIZATION.md`（v1.0→v1.1 改了什么） |
 | 演示页 | `slides.html` |
+
 
 **不包含**（`.gitignore` 已排除，需自行准备）：
 
@@ -67,9 +69,9 @@
 ## 三十秒上手
 
 ```
-第 1 步  填 key        打开 key.txt，在 key= 后面填上你的 API key，保存
-第 2 步  双击 1_make.cmd   铺 45 个乱文件到待整理区
-第 3 步  双击 3_chat.cmd   出现 > 提示符，输入：这个文件夹有点乱，根据用途分类
+第 1 步  双击 4_setkey.cmd  把 API key 粘进去，回车（不用打开记事本）
+第 2 步  双击 1_make.cmd    铺 45 个乱文件到待整理区
+第 3 步  双击 3_chat.cmd    出现 > 提示符，输入：这个文件夹有点乱，根据用途分类
 ```
 
 然后看着它一条条执行、最后给你报告。输入 `quit` 退出。
@@ -80,10 +82,11 @@
 
 ## 使用说明
 
-### 三个脚本分别干什么
+### 四个脚本分别干什么
 
 | 双击 | 作用 | 副作用 |
 |---|---|---|
+| `4_setkey.cmd` | 交互式填 key：粘进去就写入 `key.txt`（UTF-8） | 只改 `key=` 那一行，其它字段原样保留 |
 | `1_make.cmd` | 在 `stage/workspace/` 里铺 45 个文件 + 2 个子目录，约 0.5 秒 | **会先清空**待整理区再重建 |
 | `2_clear.cmd` | 清空待整理区，问你 `y/N` | 只删 `stage/workspace/` 里面的东西，别处不动 |
 | `3_chat.cmd` | 进入对话，等你的指令 | 只读写 `stage/workspace/`（Pi 的工作目录是 `stage/`） |
@@ -122,13 +125,38 @@
 调试模式强制打开 `thinking`，演示"它在想什么"时用这个。
 **直接回车**进普通模式，只显示工具动作和最终结论，适合正式展示。
 
+### 命令行参数（可选，脚本和录屏用）
+
+双击 `.cmd` 走的是交互模式。要写进脚本或者录屏时想固定行为，直接调 `chat.py`：
+
+| 参数 | 作用 |
+|---|---|
+| `--debug` / `-d` | 直接进调试模式，跳过 Y/N 提问 |
+| `--once "指令"` / `-q` | 只跑这一句就退出，不进步入式循环 |
+| `--selfcheck` | 只体检环境（node / bash / Pi CLI / key），不调模型、不花钱 |
+| `--set-key` | 交互式把 key 写进 `key.txt`（`4_setkey.cmd` 就是调它） |
+| `--session ID` / `-s` | 固定会话 id，默认每次启动都是新的 |
+
+```
+python chat.py --selfcheck
+python chat.py --set-key
+python chat.py --debug --once "这个文件夹有点乱，根据用途分类"
+```
+
+`--selfcheck` 是最省事的第一步排查：它会把找到的 node、bash、coreutils 路径和 key 状态一次列出来，缺哪项标哪项。key 那行还会标出**是从哪个文件读的、多少字节、什么编码**——"我明明填了 key 它却说空"时，看这一行就能定位。
+
+`--set-key` 是填 key 的正路：粘进去回车就写好，不会因为记事本存成 UTF-16、中文输入法打出全角等号、或者隐藏扩展名存成 `key.txt.txt` 而读不出来。
+
 ### 界面怎么读（普通模式）
 
 ```
 > 这个文件夹有点乱，根据用途分类
 
-  ▸ 执行 find . -type f | wc -l && mkdir -p 图片 课程资料
-    45
+  ▸ 执行 ls -la workspace | head -50
+    drwxr-xr-x 1 ANWEN 197121      0 Dec  7 22:10 2024备份
+    -rw-r--r-- 1 ANWEN 197121 156000 Dec  7 21:24 IMG_20240913_142233.jpg
+    -rw-r--r-- 1 ANWEN 197121  12000 Dec  7 21:24 IMG_20240915_083012.jpg
+    …（返回 46 行，这里只列开头几条；调试模式可看全部）
 
   ▸ 执行 head -c 4 发票2024.pdf | xxd
     00000000: 8950 4e47                                .PNG
@@ -137,10 +165,13 @@
 ```
 
 - **`▸ 执行 …`** —— agent 要调工具了，后面是它实际执行的命令（`cd` 前缀被我省掉了，因为每轮都在 `stage/` 里）
-- **缩进那一行** —— 工具返回的第一行，用来确认它真的跑成功了
+- **缩进的那几行** —— 工具返回的开头几条实质内容，让你确认它真的看到了东西
+- **`…（返回 N 行…）`** —— 输出被截断时告诉你总量。这句话很重要：模型是靠这些行说话的，你看不到全部，但它看到了
 - **没有箭头的一大段** —— agent 最后说的话，原样给你，不加旁白
 
 一次任务通常会调十几次工具，中间那些光标闪动就是它在想。
+
+> 早先这里只打返回的**第一行**。`ls -la` 的第一行永远是 `total 24`，于是一个刚 `ls` 过 45 个文件的模型，说出"3438 字节的 pdf 和 png 很可能是同一张图"时，看着就像在幻觉——其实它看得一清二楚，是我们没显示。现在跳过 `total N` 和 `.`/`..` 这类装饰行，并标出总行数。
 
 ### 可以直接下的指令
 
@@ -162,11 +193,15 @@
 
 - 输入 `quit` / `exit` / `q` 退出，或按 `Ctrl+C`
 - 每次启动都是**全新对话**（session id 带时间戳），不会记得上一轮说过什么
+  - 启动时那行 `会话 = demo1765…` 就是证据：`demo` 后面是当前时间戳，每次都不一样
+  - 想看它到底被喂了什么：每轮只自动读 `stage/AGENTS.md`（五条规矩），没有别的隐藏提示
 - 想恢复干净环境：`2_clear.cmd` 清空 → `1_make.cmd` 重建
 
 ### 填 key
 
-打开 `key.txt`（记事本就行），是这样的：
+**推荐：双击 `4_setkey.cmd`**，把 key 粘进去回车。它只改 `key=` 那一行，统一写成 UTF-8，不会回显。
+
+也可以手改 `key.txt`（记事本就行），是长这样：
 
 ```
 # 把下面的 key 换成你自己的，然后保存。这个文件不要发给别人。
@@ -179,6 +214,17 @@ base_url=https://api.apigoto.com/v1
 
 在 `key=` 后面填上你的 key 就完事。五个字段的含义见 [换 provider 和 key](#换-provider-和-key)。
 
+手改时注意三种会"填了却说空"的情况，程序现在都能认（也会说清楚是哪一种）：
+
+| 手滑方式 | 现在 |
+|---|---|
+| 记事本「另存为」选了 Unicode（UTF-16） | 自动识别 UTF-16 LE/BE（带不带 BOM 都行） |
+| 中文输入法把 `=` 打成全角 `＝` | 归一成半角；`key:`、`key：` 也认 |
+| 资源管理器隐藏扩展名，存成了 `key.txt.txt` | 自动改用那份，并提示改名 |
+| 整行前面多了个 `#`（变成注释） | 报错时点名那一行 |
+| 复制时带进零宽字符 / 全角空格 | 写入前清掉 |
+
+
 ---
 
 ## 目录结构
@@ -188,12 +234,13 @@ harness-demo/
 ├── 1_make.cmd          双击：铺 45 个乱文件到待整理区
 ├── 2_clear.cmd         双击：清空待整理区（问 y/N）
 ├── 3_chat.cmd          双击：进入对话
+├── 4_setkey.cmd        双击：交互式填 key（推荐，免开记事本）
 ├── chat.py             对话外壳（核心，见下）
 ├── make_mess.py        生成演示数据
 ├── clear.py            清空待整理区
 ├── folder_agent.py     另写的 12 行 harness，用来"拆开看内核"（可选）
 ├── key.txt             API 凭证（key= 填你自己的）
-├── APIKEY配置教程.txt  改名成 key.txt 后使用，字段说明都在里面
+├── APIKEY配置教程.txt  字段说明，五个字段怎么填都在里面
 ├── runtime/            ← 随包携带的运行时（172MB）
 │   ├── node/node.exe           83MB
 │   ├── git/usr/bin/bash.exe    68MB，裁剪版 Git Bash
@@ -205,7 +252,10 @@ harness-demo/
 ├── stage/              ← Pi 的工作目录
 │   ├── AGENTS.md       ← Pi 每轮自动读的规矩，共 5 条
 │   └── workspace/      ← 待整理区，所有操作都在这里面
+├── tests/
+│   └── selftest.py     ← 64 条断言的回归测试，跑在临时目录里
 ├── node_modules/       Pi 及其依赖（110MB）
+├── .gitattributes      换行与二进制文件的规矩
 ├── package.json
 └── README.md
 ```
@@ -214,11 +264,24 @@ harness-demo/
 
 ---
 
+## 两个包，别搞混
+
+| 包 | 谁用 | 里面有什么 |
+|---|---|---|
+| `harness-demo-1.1.3-test.zip`（105 MB） | 演示机、学生机器 | **只有程序运行需要的东西**：四个 `.cmd`、`chat.py`、`make_mess.py`、`clear.py`、`stage/`、`runtime/`、`node_modules/`、`NOTICE.md`、`APIKEY配置教程.txt`、`怎么开始.txt`。`workspace/` 已预先铺好，解压即可演示 |
+| `harness-demo-1.1.3-src.zip`（97 KB） | 老师、改代码的人 | 源码 + 全部文档 + `tests/selftest.py` + `folder_agent.py`，没有运行时 |
+
+**为什么演示包里没有 README？** 因为这些文档里写着谜底——"`发票2024.pdf` 的内容其实是一张 PNG"、"`~$课件.docx` 是 0 字节"、"45 个文件里哪几个是坑"。而 `stage/` 的上一级就是这些文件，agent 又有 bash，`cat ../README.md` 就能拿到全部答案。演示时它"看出"点什么，就分不清是观测还是抄答案了。所以演示包里只留跑得起来的东西，文档全在源码包里。
+
+**剩下一个边界**：`make_mess.py` 删不掉（`1_make.cmd` 就是调它），而它里面写着每个文件的大小和类型。也就是说"答案生成器"本身还在 `stage/` 的上一级。模型没有理由去读它（`AGENTS.md` 让它只在 `workspace/` 里干活），课件里讲的"只依赖观测"也应当照这个前提说。要彻底切断，得把 `stage/` 挪到一个临时根目录再跑，那是另一个工程。
+
+---
+
 ## 换一台电脑用
 
 ### 最省事的方式
 
-用 `harness-demo-portable.zip`（106 MB）。解压出来是一个 `harness-demo/` 文件夹，进去填好 `key.txt`，双击 `3_chat.cmd`。
+用 `harness-demo-1.1.3-test.zip`（105 MB）。解压出来是一个 `harness-demo/` 文件夹，双击 `4_setkey.cmd` 填好 key，再双击 `3_chat.cmd`。
 
 目标机 **不需要装 node / Git / Python**，`runtime/` 里都带着。
 
@@ -474,8 +537,9 @@ Windows 记事本存 UTF-8 默认加 BOM（`EF BB BF`）。第一行被读成 `\
 
 ## 已知限制
 
-- 生成的 `.docx` / `.xlsx` / `.pptx` / `.zip` **只有 `PK` 文件头，不是有效的 ZIP**。agent 如果去解压会发现解不开，可能据此把它们放进"待确认"。要修就得用 `zipfile` 生成真实容器。
+- 生成的 `.docx` / `.xlsx` / `.pptx` / `.zip` 是**真能解压的最小容器**（`zipfile` 生成，里面有 `word/document.xml` 之类的骨架），agent 解压后看得到结构，不会因此误判。`.bak` 仍然是故意损坏的 gzip 流——那是演示用的坑，不是 bug。
 - `key.txt` 是明文凭证，**不要提交、不要外发**。仓库里那份 `key=` 是空的。
+
 - 依赖 `api.apigoto.com` 这个中转服务。换官方 API 只需要改 `key.txt` 的三行，不用改代码。
 - **Git Bash 里没有 `file` 命令**（PortableGit 的 `usr\bin` 下不含 `file.exe`）。agent 会先试 `file`、失败后自己退回 `od` / `xxd` 读魔数——实测能退回来，但第一轮会多花一两次调用。
 - `runtime/git` 是裁剪版（68 MB）。`git` 命令本身用不了（删了 `mingw64/`），只有 bash + coreutils。演示够用；要真用 git 请装完整版 Git for Windows（130 MB）。
@@ -500,6 +564,8 @@ set PI_CODING_AGENT_DIR=%~dp0.pi-agent
 runtime\node\node.exe node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.js --provider apigoto --model deepseek-flash "你的话"
 ```
 
-**要拆开看内核**：`python folder_agent.py`，12 行 Python 复现同一套循环，不调模型，跑得很快，用来说明"harness 的本质就是工具 + 循环 + 回传 + 核对"。
+**要拆开看内核**：`python folder_agent.py`，12 行 Python 复现同一套循环，不调模型，跑得很快，用来说明"harness 的本质就是工具 + 循环 + 回传 + 核对"。注意里面那个 mock "模型"**只读工具返回的文本**，不直接碰硬盘——这条约束本身就是演示内容。
+
+**改完想确认没改坏**：`python tests/selftest.py`（或 `npm test`）。它把四个脚本拷到临时目录里跑完整流程：生成 45 个文件 → 离线整理 → 外部复核 → 清空，顺带用假 CLI 测事件流渲染，全程不联网、不花钱。
 
 **要讲这堂课**：`HTML演示稿指导.md` 教怎么做演示稿（风格选择 + 八页内容 + 技术要点），`素材指导.md` 教怎么录对比视频、怎么整理数据图表。`slides.html` 是早期做的示例页面，仅供参考。
