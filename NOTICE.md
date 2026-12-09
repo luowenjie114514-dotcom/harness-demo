@@ -1,5 +1,8 @@
 # 来源说明 / NOTICE
 
+本项目自身以 **MIT** 许可证发布，全文见同目录 `LICENSE`。
+随附的第三方组件及其许可证见 `THIRD-PARTY-NOTICES.md`。
+
 ## 本项目修改自 Pi
 
 Harness 驱动的 Agent（《人工智能通识》课程综合设计 · 小组作业）
@@ -37,11 +40,21 @@ Pi 的 MIT 许可证全文见 `node_modules/@earendil-works/pi-coding-agent/LICE
 
 | 组件 | 用途 | 许可证 |
 |---|---|---|
-| Pi / pi-coding-agent | agent 循环与工具系统 | MIT |
+| Pi / pi-coding-agent | agent 循环与工具系统 | MIT（© 2026 Earendil Inc.） |
 | Node.js | 运行时 | MIT |
 | Git for Windows（PortableGit） | Git Bash 与 coreutils | GPL-2.0 |
-| Python（embeddable） | 脚本运行时 | PSF License |
-| openai / @anthropic-ai / @google 等 SDK | 模型调用（Pi 的依赖） | 各自许可证 |
+| Python（embeddable） | 脚本运行时 | PSF-2.0 |
+| 其余 npm 依赖（127 个） | 间接依赖 | 全部为宽松协议，无 copyleft |
 
-发行包 `harness-demo-portable.zip` 内含上述运行时的完整副本，
-各自的许可证文件保留在对应目录下。
+发行包内含上述运行时的二进制副本。各组件许可证全文的位置、以及 127 个 npm 依赖的逐项
+清单，见 **`THIRD-PARTY-NOTICES.md`**；运行时自身的许可证文件随副本保留在：
+
+```
+runtime/git/LICENSE.txt        GPL-2.0（Git for Windows）
+runtime/node/LICENSE           MIT（Node.js）
+runtime/python/LICENSE.txt     PSF-2.0（Python）
+```
+
+关于 Git for Windows 的 GPL-2.0：本项目是用 `subprocess` **启动** `bash.exe`，
+不链接、不修改它的源码，属于 GPLv2 第 2 条末段的单纯聚合（mere aggregation），
+不构成衍生作品，因此不会使本项目受 GPL 约束。说明见 `THIRD-PARTY-NOTICES.md` 第一节。
